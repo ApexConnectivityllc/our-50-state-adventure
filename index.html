@@ -1,0 +1,110 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Our 50-State Adventure</title>
+<script src="https://cdn.jsdelivr.net/npm/d3@7"></script>
+<script src="https://cdn.jsdelivr.net/npm/topojson-client@3"></script>
+<style>
+body{font-family:system-ui;background:#f8fafc;color:#172033;text-align:center;margin:15px}
+h1{font-size:28px}
+button{padding:12px;margin:4px;border:1px solid #aaa;border-radius:10px;font-size:16px;background:white}
+.active{background:#172033;color:white}
+svg{width:100%;max-width:1000px;height:auto}
+path{stroke:white;stroke-width:1.2;cursor:pointer}
+#stats{display:flex;justify-content:center;gap:25px;margin:20px}
+#stats b{font-size:28px}
+#tiles{display:flex;flex-wrap:wrap;justify-content:center}
+#tiles button{font-size:12px}
+</style>
+</head>
+<body>
+<h1>Our 50-State Adventure 🇺🇸</h1>
+<p>Making memories, one state at a time.</p>
+<div id="stats"></div>
+<div id="modes">
+<button class="active" onclick="choose(1,this)">Me</button>
+<button onclick="choose(2,this)">My Wife</button>
+<button onclick="choose(3,this)">Both</button>
+</div>
+<p>🔵 Me · 🩷 Wife · 🟣 Both · ⚪ Neither</p>
+<svg id="map" viewBox="0 0 975 610"></svg>
+<p id="status">Select a traveler and tap a state.</p>
+<button onclick="share()">Share Our Map</button>
+<details>
+<summary>All 50 States</summary>
+<div id="tiles"></div>
+</details>
+<p>Progress saves on this browser.</p>
+<script>
+const names="Alabama|Alaska|Arizona|Arkansas|California|Colorado|Connecticut|Delaware|Florida|Georgia|Hawaii|Idaho|Illinois|Indiana|Iowa|Kansas|Kentucky|Louisiana|Maine|Maryland|Massachusetts|Michigan|Minnesota|Mississippi|Missouri|Montana|Nebraska|Nevada|New Hampshire|New Jersey|New Mexico|New York|North Carolina|North Dakota|Ohio|Oklahoma|Oregon|Pennsylvania|Rhode Island|South Carolina|South Dakota|Tennessee|Texas|Utah|Vermont|Virginia|Washington|West Virginia|Wisconsin|Wyoming".split("|");
+const colors=["#d1d5db","#2563eb","#ec4899","#9333ea"];
+let mode=1;
+let visits=Array(50).fill(0);
+try{
+let saved=location.hash.slice(1)||localStorage.getItem("travel");
+if(/^[0-3]{50}$/.test(saved))
+visits=saved.split("").map(Number);
+}catch(e){}
+function choose(m,b){
+mode=m;
+document.querySelectorAll("#modes button").forEach(x=>x.classList.toggle("active",x===b));
+}
+function toggle(i){
+if(i<0)return;
+visits[i]=mode===3?(visits[i]===3?0:3):visits[i]^mode;
+document.getElementById("status").textContent=names[i]+" — "+["Neither","Me","My Wife","Both"][visits[i]];
+render();
+}
+function render(){
+try{localStorage.setItem("travel",visits.join(""))}catch(e){}
+document.querySelectorAll("[data-i]").forEach(e=>{
+let n=visits[Number(e.dataset.i)];
+if(e.tagName.toLowerCase()==="path"){
+e.setAttribute("fill",colors[n]);
+}else{
+e.style.background=colors[n];
+e.style.color=n?"white":"black";
+}
+});
+document.getElementById("stats").innerHTML=[1,2,3].map((m,i)=>'<div style="color:'+colors[m]+'"><b>'+visits.filter(v=>(v&m)===m).length+'/50</b><br>'+["Me","My Wife","Both"][i]+'</div>').join("");
+}
+names.forEach((name,i)=>{
+let b=document.createElement("button");
+b.textContent=name;
+b.dataset.i=i;
+b.onclick=()=>toggle(i);
+document.getElementById("tiles").append(b);
+});
+render();
+async function share(){
+let url=location.href.split("#")[0]+"#"+visits.join("");
+try{
+if(navigator.share){
+await navigator.share({title:document.title,url:url});
+}else{
+await navigator.clipboard.writeText(url);
+alert("Map link copied!");
+}
+}catch(e){prompt("Copy your map link:",url)}
+}
+if(window.d3&&window.topojson){
+d3.json("https://cdn.jsdelivr.net/npm/us-atlas@3/states-albers-10m.json").then(us=>{
+let states=topojson.feature(us,us.objects.states).features.filter(d=>names.includes(d.properties.name));
+d3.select("#map").selectAll("path").data(states).join("path")
+.attr("d",d3.geoPath())
+.attr("data-i",d=>names.indexOf(d.properties.name))
+.on("click",(e,d)=>toggle(names.indexOf(d.properties.name)))
+.append("title").text(d=>d.properties.name);
+render();
+}).catch(()=>{
+document.getElementById("map").style.display="none";
+document.querySelector("details").open=true;
+});
+}else{
+document.querySelector("details").open=true;
+}
+</script>
+</body>
+</html>
